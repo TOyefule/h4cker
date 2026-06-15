@@ -41,7 +41,7 @@ export default function App() {
       {/* AR overlay layer (camera feed + HUD) */}
       <AROverlay isActive={arMode} />
 
-      {/* 3D Scene (always transparent canvas) */}
+      {/* 3D Scene — opaque canvas; screen blend in AR mode lets camera show through */}
       <Scene3D
         nodes={nodes}
         links={links}

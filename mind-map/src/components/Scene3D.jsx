@@ -1,8 +1,6 @@
 import { useRef, useState, useCallback, useMemo } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { Stars, OrbitControls } from '@react-three/drei'
-import { EffectComposer, Bloom, ChromaticAberration } from '@react-three/postprocessing'
-import { BlendFunction } from 'postprocessing'
 import * as THREE from 'three'
 import { useForceLayout } from '../hooks/useForceLayout'
 import GraphNode from './GraphNode'
@@ -10,11 +8,9 @@ import GraphEdge from './GraphEdge'
 
 function SceneGraph({ nodes, links, selectedNode, highlightedIds, onNodeClick, arMode }) {
   const orbitRef = useRef()
-  const [draggingId, setDraggingId] = useState(null)
   const { positions, fixNode, releaseNode } = useForceLayout(nodes, links)
 
   const handleStartDrag = useCallback((id) => {
-    setDraggingId(id)
     if (orbitRef.current) orbitRef.current.enabled = false
   }, [])
 
@@ -24,14 +20,9 @@ function SceneGraph({ nodes, links, selectedNode, highlightedIds, onNodeClick, a
 
   const handleEndDrag = useCallback((id) => {
     releaseNode(id)
-    setDraggingId(null)
     if (orbitRef.current) orbitRef.current.enabled = true
   }, [releaseNode])
 
-  // Build a position lookup by node id
-  const posMap = useMemo(() => positions, [positions])
-
-  // Determine edge colors from source node color
   const nodeColorMap = useMemo(() => {
     const m = {}
     nodes.forEach(n => { m[n.id] = n.color })
@@ -39,7 +30,6 @@ function SceneGraph({ nodes, links, selectedNode, highlightedIds, onNodeClick, a
   }, [nodes])
 
   const hasSearch = highlightedIds !== null
-  const hasSelection = selectedNode !== null
 
   return (
     <>
@@ -53,44 +43,44 @@ function SceneGraph({ nodes, links, selectedNode, highlightedIds, onNodeClick, a
         maxDistance={120}
       />
 
-      {/* Ambient + point lighting */}
-      <ambientLight intensity={0.15} />
-      <pointLight position={[0, 0, 0]} intensity={2} color="#ffffff" distance={80} />
-      <pointLight position={[30, 20, 10]} intensity={0.5} color="#0044ff" />
-      <pointLight position={[-30, -20, -10]} intensity={0.5} color="#ff0044" />
+      <ambientLight intensity={0.2} />
+      <pointLight position={[0, 0, 0]} intensity={3} color="#ffffff" distance={100} />
+      <pointLight position={[40, 30, 20]} intensity={1} color="#0055ff" />
+      <pointLight position={[-40, -30, -20]} intensity={1} color="#ff0055" />
 
-      {/* Starfield background (hidden in AR mode) */}
+      {/* Dark space background (always opaque) */}
+      <color attach="background" args={['#010110']} />
       {!arMode && (
-        <>
-          <color attach="background" args={['#010108']} />
-          <Stars radius={120} depth={60} count={6000} factor={4} saturation={0.4} fade speed={0.5} />
-        </>
+        <Stars radius={120} depth={60} count={5000} factor={4} saturation={0.4} fade speed={0.4} />
       )}
 
       {/* Edges */}
       {links.map((link, i) => {
-        const from = posMap[link.source]
-        const to = posMap[link.target]
+        const from = positions[link.source]
+        const to = positions[link.target]
         if (!from || !to) return null
         const color = nodeColorMap[link.source] ?? '#00ffff'
+        const dim = hasSearch
+          && !highlightedIds?.has(link.source)
+          && !highlightedIds?.has(link.target)
         return (
           <GraphEdge
-            key={`edge-${i}`}
+            key={`e-${i}`}
             from={from}
             to={to}
             color={color}
-            opacity={hasSearch && !highlightedIds?.has(link.source) && !highlightedIds?.has(link.target) ? 0.08 : 0.35}
+            opacity={dim ? 0.05 : 0.4}
           />
         )
       })}
 
       {/* Nodes */}
       {nodes.map(node => {
-        const pos = posMap[node.id]
+        const pos = positions[node.id]
         if (!pos) return null
         const isSelected = selectedNode?.id === node.id
         const isHighlighted = hasSearch ? highlightedIds.has(node.id) : false
-        const isFaded = (hasSearch && !isHighlighted) || (hasSelection && !isSelected && node.id !== selectedNode?.id)
+        const isFaded = hasSearch && !isHighlighted
         return (
           <GraphNode
             key={node.id}
@@ -98,7 +88,7 @@ function SceneGraph({ nodes, links, selectedNode, highlightedIds, onNodeClick, a
             position={[pos.x, pos.y, pos.z]}
             isSelected={isSelected}
             isHighlighted={isHighlighted}
-            isFaded={hasSearch ? (hasSearch && !isHighlighted) : false}
+            isFaded={isFaded}
             onClick={onNodeClick}
             onStartDrag={handleStartDrag}
             onDrag={handleDrag}
@@ -106,21 +96,6 @@ function SceneGraph({ nodes, links, selectedNode, highlightedIds, onNodeClick, a
           />
         )
       })}
-
-      {/* Post-processing */}
-      <EffectComposer>
-        <Bloom
-          intensity={1.4}
-          luminanceThreshold={0.1}
-          luminanceSmoothing={0.9}
-          mipmapBlur
-          radius={0.85}
-        />
-        <ChromaticAberration
-          blendFunction={BlendFunction.NORMAL}
-          offset={new THREE.Vector2(0.0008, 0.0008)}
-        />
-      </EffectComposer>
     </>
   )
 }
@@ -128,9 +103,9 @@ function SceneGraph({ nodes, links, selectedNode, highlightedIds, onNodeClick, a
 export default function Scene3D({ nodes, links, selectedNode, highlightedIds, onNodeClick, arMode }) {
   return (
     <Canvas
-      gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
+      gl={{ antialias: true, powerPreference: 'high-performance' }}
       camera={{ position: [0, 0, 55], fov: 60, near: 0.1, far: 500 }}
-      style={{ position: 'absolute', inset: 0, zIndex: 1 }}
+      style={{ position: 'absolute', inset: 0, zIndex: 1, mixBlendMode: arMode ? 'screen' : 'normal' }}
     >
       <SceneGraph
         nodes={nodes}
